@@ -1,0 +1,80 @@
+services:
+  content-service:
+    build:
+      context: ./content-service
+    container_name: content-service
+    restart: unless-stopped
+    expose:
+      - "11080"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 11080 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - microservices-net
+
+  product-service:
+    build:
+      context: ./product-service
+    container_name: product-service
+    restart: unless-stopped
+    expose:
+      - "11081"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 11081 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - microservices-net
+
+  cart-service:
+    build:
+      context: ./cart-service
+    container_name: cart-service
+    restart: unless-stopped
+    depends_on:
+      product-service:
+        condition: service_healthy
+    environment:
+      SERVICE_PRODUCT_URL: http://product-service:11081
+    expose:
+      - "11082"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 11082 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - microservices-net
+
+  apache:
+    build:
+      context: ./apache-configuration
+    container_name: apache-gateway
+    restart: unless-stopped
+    depends_on:
+      content-service:
+        condition: service_healthy
+      product-service:
+        condition: service_healthy
+      cart-service:
+        condition: service_healthy
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - microservices-net
+
+networks:
+  microservices-net:
+    driver: bridge
